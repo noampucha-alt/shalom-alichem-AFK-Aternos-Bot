@@ -6,9 +6,9 @@
     "type": "offline"
   },
   "server": {
-    "ip": "slobtest1.aternos.me",
-    "port": 27586,
-    "version": "",
+    "ip": "shalom-alichem2026.aternos.me:58015",
+    "port": 58015,
+    "version": "1.21.11",
     "try-creative": false
   },
   "position": {
@@ -29,11 +29,11 @@
     "chat-messages": {
       "enabled": true,
       "repeat": true,
-      "repeat-delay": 120,
+      "repeat-delay": 420,
       "messages": [
-        "I'm a regular player",
-        "Subscribe to Slobos!",
-        "I like to play Minecraft!"
+        "אני סתם פה",
+        "תמשיכו לשחק",
+        "ואהבת לרעך כמוך"
       ]
     },
     "chat-log": true,
