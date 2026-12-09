@@ -35,8 +35,12 @@ FREE_LICENSE = re.compile(r"(public domain|^pd|cc0|cc[- ]by(?!-nc|-nd)|cc[- ]by-
 
 
 def _slug(s, n=40):
-    s = re.sub(r"[^\w\-]+", "_", s, flags=re.UNICODE).strip("_")
-    return s[:n] or "item"
+    full = re.sub(r"[^\w\-]+", "_", s, flags=re.UNICODE).strip("_")
+    if len(full) <= n:
+        return full or "item"
+    # truncated: add a short hash so two long titles with the same start don't share one file
+    import hashlib
+    return f"{full[:n]}_{hashlib.md5(s.encode()).hexdigest()[:6]}"
 
 
 def _download(url, dest: Path, headers=None):
