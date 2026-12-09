@@ -8,6 +8,7 @@
   python meme.py translate clip.mp4 "טקסט בעברית"          # replace English caption(s) with Hebrew
   python meme.py head clip.mp4 --face nietzsche.png       # meme cutout head on the person
   python meme.py edit clip.mp4 --style dramatic --music song.mp3
+  python meme.py edit sisyphus.jpg --style page --caption "המעמד הביניים אחרי ש..."
   python meme.py qa out/clip_edit.mp4                     # re-run the automatic QA
 
 Every render command accepts --preview (sample frames only, for approval before the full render)
@@ -69,7 +70,7 @@ def common(p, default_style):
     g.add_argument("--shadow", type=float, default=0.45, help="drop shadow opacity under the head")
 
     g = p.add_argument_group("edit (TikTok effects)")
-    g.add_argument("--style", default=default_style, choices=["dramatic", "hype", "film", "clean"])
+    g.add_argument("--style", default=default_style, choices=["page", "dramatic", "hype", "film", "clean"])
     g.add_argument("--grade", choices=["bw", "film", "pop", "none"], help="override the style's color grade")
     g.add_argument("--no-grain", action="store_true")
     g.add_argument("--music", help="audio file; zooms/shakes/flashes/cuts sync to its beats")
@@ -80,6 +81,10 @@ def common(p, default_style):
     g.add_argument("--flash", help="extra white-flash times, e.g. 2.0")
     g.add_argument("--pop", action="append", metavar="T:TEXT",
                    help="bouncy pop-up text, e.g. '0.5:רגע...' or '1-3:טקסט' (repeatable)")
+    g.add_argument("--caption", help="one static TikTok-style caption for the whole clip ('|' = line break)")
+    g.add_argument("--caption-style", default="box", choices=["box", "dark", "outline"],
+                   help="box: black on white (TikTok native), dark: white on black, outline: white + black stroke")
+    g.add_argument("--caption-y", type=float, default=0.30, help="caption centre height, 0 (top) - 1 (bottom)")
     g.add_argument("--pop-pos", default="auto", choices=["auto", "top", "center", "lower", "bottom"],
                    help="auto = top, or lower when the face/head is high in the frame")
     g.add_argument("--pop-font", default="rubik", choices=["heebo", "rubik", "frank"])

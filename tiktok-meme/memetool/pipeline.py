@@ -216,6 +216,10 @@ def render(o):
         t1 = min(t1, nxt) if t1 is not None else min(nxt, t0 + 2.5 if k + 1 == len(plist) else nxt)
         pops.append(E.PopText(txt, t0, max(t1, t0 + 0.4), pos=pop_pos, family=o.pop_font, highlight=_hex_rgb(o.pop_box)))
 
+    if getattr(o, "caption", None):
+        cap = E.NativeCaption(o.caption.replace("|", "\n"), style=o.caption_style, y=o.caption_y)
+        pops.insert(0, cap)
+
     sig = None
     if not o.no_sign:
         from .signature import Signature
@@ -360,7 +364,7 @@ def render(o):
     if not o.no_qa:
         from . import qa
         log("• automatic QA (leftover English, flicker, head peeking, format)...")
-        rep = qa.run(out_path, intentional=hits + flashes + cuts_t + scene_t + [p.t0 for p in pops] + [p.t1 for p in pops],
+        rep = qa.run(out_path, intentional=hits + flashes + cuts_t + scene_t + [p.t0 for p in pops] + [p.t1 for p in pops if p.t1 < 1e8],
                      sign_start=meta["sign_start"], peek=peek_all or None, expect_english=bool(o.expect_english),
                      removed=[c.text for s in segs for c in s["caps"]])
     Path(str(out_path.with_suffix("")) + "_render.json").write_text(json.dumps(

@@ -14,6 +14,8 @@ STYLES = {
     "dramatic": dict(grade="bw", grain=0.045, vignette=0.38, push=0.08, punch=0.12, shake=16, flash=0.85, rgb=0, auto_hits=2.6),
     "hype":     dict(grade="pop", grain=0.02, vignette=0.2, push=0.06, punch=0.12, shake=22, flash=0.75, rgb=6, auto_hits=1.3),
     "film":     dict(grade="film", grain=0.07, vignette=0.32, push=0.07, punch=0.0, shake=0, flash=0.6, rgb=0, auto_hits=0),
+    # the page's own look: one static caption, slow push, no flashes/shake - the joke carries it
+    "page":     dict(grade="none", grain=0.015, vignette=0.12, push=0.05, punch=0.0, shake=0, flash=0.0, rgb=0, auto_hits=0),
     "clean":    dict(grade="none", grain=0.0, vignette=0.0, push=0.0, punch=0.0, shake=0, flash=0.0, rgb=0, auto_hits=0),
 }
 
@@ -267,6 +269,65 @@ class PopText:
         H, W = img.shape[:2]
         cy = {"top": H * 0.2, "center": H * 0.5, "lower": H * 0.62, "bottom": H * 0.72}.get(self.pos, H * 0.2)
         return T.composite_rgba(img, spr, (W - spr.shape[1]) / 2, cy - spr.shape[0] / 2)
+
+
+class NativeCaption:
+    """TikTok-native caption: static for the whole clip, centred, one rounded box per line (merged).
+
+    style: box (black text on white), dark (white text on black), outline (white text, heavy black stroke)."""
+
+    def __init__(self, text, style="box", y=0.30, t0=0.0, t1=1e9, size=56, family="heebo"):
+        self.t0, self.t1, self.y = t0, t1, y
+        if style == "outline":
+            rgba, _ = T.render_block(text, "rubik", int(size * 1.25), 800, fill=(255, 255, 255), stroke=(0, 0, 0),
+                                     stroke_width=max(4, int(size * 0.11)), max_width=OUT_W * 0.86,
+                                     shadow=dict(offset=(0, 3), blur=4, alpha=0.4))
+            self.rgba = rgba
+            return
+        fg, bg = ((0, 0, 0), (255, 255, 255)) if style == "box" else ((255, 255, 255), (0, 0, 0))
+        f = T.font(family, size, 600)
+        lines = T.balanced_wrap(text, f, OUT_W * 0.80)
+        px, py, lh = int(size * 0.42), int(size * 0.20), int(size * 1.42)
+        widths = [T.text_width(l, f) for l in lines]
+        bw = int(max(widths)) + 2 * px
+        Wd, Hd = bw + 8, lh * len(lines) + 8
+        box = np.zeros((Hd, Wd), np.uint8)
+        r = int(size * 0.32)
+        for i, w in enumerate(widths):
+            x0 = int((Wd - w) / 2 - px); x1 = int((Wd + w) / 2 + px)
+            y0 = 4 + i * lh; y1 = y0 + lh
+            cv2.rectangle(box, (x0 + r, y0), (x1 - r, y1), 255, -1)
+            cv2.rectangle(box, (x0, y0 + r), (x1, y1 - r), 255, -1)
+            for cx, cy in ((x0 + r, y0 + r), (x1 - r, y0 + r), (x0 + r, y1 - r), (x1 - r, y1 - r)):
+                cv2.circle(box, (cx, cy), r, 255, -1, cv2.LINE_AA)
+        # fill the concave corners where a narrow line meets a wider one (TikTok merges the boxes)
+        box = cv2.morphologyEx(box, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (r, r)))
+        rgba = np.zeros((Hd, Wd, 4), np.uint8)
+        rgba[:, :, :3] = bg
+        rgba[:, :, 3] = (box.astype(np.float32) * 0.97).astype(np.uint8)
+        for i, l in enumerate(lines):
+            spr, meta = T.render_block(l, family, size, 600, fill=fg, max_width=None, pad=0)
+            ink = meta["ink"]
+            x = (Wd - spr.shape[1]) / 2
+            y = 4 + i * lh + (lh - spr.shape[0]) / 2
+            a = spr[:, :, 3:4].astype(np.float32) / 255
+            ys, xs = int(round(y)), int(round(x))
+            roi = rgba[ys:ys + spr.shape[0], xs:xs + spr.shape[1]]
+            roi[:, :, :3] = (spr[:, :, :3] * a + roi[:, :, :3] * (1 - a)).astype(np.uint8)
+            roi[:, :, 3] = np.maximum(roi[:, :, 3], spr[:, :, 3])
+        self.rgba = rgba
+
+    def box(self, H=OUT_H, W=OUT_W):
+        h, w = self.rgba.shape[:2]
+        x, y = (W - w) / 2, H * self.y - h / 2
+        return (x, y, x + w, y + h)
+
+    def draw(self, img, fi):
+        t = fi / OUT_FPS
+        if t < self.t0 or t > self.t1:
+            return img
+        x, y, _, _ = self.box(*img.shape[:2])
+        return T.composite_rgba(img, self.rgba, x, y)
 
 
 def finish(img, fi, st, seed=0):
