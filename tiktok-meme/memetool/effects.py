@@ -16,7 +16,7 @@ STYLES = {
     "film":     dict(grade="film", grain=0.07, vignette=0.32, push=0.07, punch=0.0, shake=0, flash=0.6, rgb=0, auto_hits=0),
     # TikTok edit: fast cuts, punch + small shake + zoom-blur on every cut, slow drift inside each shot, snap text
     "edit":     dict(grade="bw", grain=0.05, vignette=0.32, push=0.0, shot_push=0.07, punch=0.07, shake=7, flash=0.0,
-                     rgb=0, auto_hits=1, whip=0.16, pop_anim="snap"),
+                     rgb=0, auto_hits=1, whip=0.10, pop_anim="snap"),
     # the page's own look: one static caption, slow push, no flashes/shake - the joke carries it
     "page":     dict(grade="none", grain=0.015, vignette=0.12, push=0.05, punch=0.0, shake=0, flash=0.0, rgb=0, auto_hits=0),
     "clean":    dict(grade="none", grain=0.0, vignette=0.0, push=0.0, punch=0.0, shake=0, flash=0.0, rgb=0, auto_hits=0),

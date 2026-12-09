@@ -308,11 +308,11 @@ def render(o):
             zoom, dx, dy, rot, foc = E.camera(gi, n, st, hits, s.get("zoom_focus", focus),
                                               shot=(gi - seg_start[k], len(s["frames"])))
             canvas = E.apply_camera(canvas, zoom, dx, dy, rot, foc)
-            if st.get("whip"):  # zoom-blur across the cut: 2 frames before, 3 after
-                near = [gi - c * OUT_FPS for c in cuts_t + scene_t if -2 <= gi - c * OUT_FPS < 3]
+            if st.get("whip"):  # zoom-blur across the cut: 1 frame before, 2 after
+                near = [gi - c * OUT_FPS for c in cuts_t + scene_t if -1 <= gi - c * OUT_FPS < 2]
                 if near:
                     d = min(near, key=abs)
-                    canvas = E.zoom_blur(canvas, st["whip"] * (1 - abs(d + 0.5) / 3.5))
+                    canvas = E.zoom_blur(canvas, st["whip"] * (1 - abs(d + 0.5) / 2.0))
             if st["rgb"]:
                 env = max([np.exp(-(gi / OUT_FPS - h) / 0.12) for h in hits if 0 <= gi / OUT_FPS - h < 0.6] or [0])
                 canvas = E.rgb_split(canvas, st["rgb"] * env)
