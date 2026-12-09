@@ -15,7 +15,7 @@ pip install -r requirements.txt
 python meme.py setup        # גופנים מ-Google Fonts + מודלים (MediaPipe, LaMa, rembg)
 ```
 
-בסוף, שימו את הקמע שלכם ב-`assets/mascot.png` (PNG עם רקע שקוף).
+הקמע: `python meme.py mascot icon.jpg` מסיר את הרקע ושומר ל-`assets/mascot.png`. קמע חתוך מלמטה (חצי גוף) "עומד" על תחתית המסך.
 
 ## פקודות
 

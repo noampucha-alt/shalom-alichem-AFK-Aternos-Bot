@@ -2,6 +2,7 @@
 """meme.py - Hebrew philosophy/politics meme editor for TikTok (1080x1920, H.264, 30fps).
 
   python meme.py setup                                    # fonts + AI models (once)
+  python meme.py mascot icon.jpg                          # set the outro mascot (background removed)
   python meme.py fetch "Friedrich Nietzsche" --source wikimedia --type image
   python meme.py scan clip.mp4                            # list burned-in English captions
   python meme.py translate clip.mp4 "טקסט בעברית"          # replace English caption(s) with Hebrew
@@ -90,6 +91,9 @@ def main(argv=None):
 
     sub.add_parser("setup", help="download fonts and models").add_argument("--force", action="store_true")
 
+    mm = sub.add_parser("mascot", help="set your mascot: removes the background -> assets/mascot.png")
+    mm.add_argument("image")
+
     f = sub.add_parser("fetch", help="download free/legal media (Pexels, Pixabay, Wikimedia, Internet Archive)")
     f.add_argument("query")
     f.add_argument("--source", default="wikimedia", choices=["wikimedia", "archive", "pexels", "pixabay"])
@@ -127,6 +131,10 @@ def main(argv=None):
     if o.cmd == "setup":
         from memetool import setup_assets
         setup_assets.run(force=o.force)
+        return
+    if o.cmd == "mascot":
+        from memetool import setup_assets
+        setup_assets.make_mascot(o.image)
         return
     if o.cmd == "fetch":
         from memetool import fetch

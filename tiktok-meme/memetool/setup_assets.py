@@ -41,3 +41,25 @@ def run(force=False, rembg_models=True):
             except Exception as e:  # noqa: BLE001
                 print(f"  FAIL {m}: {e}", file=sys.stderr)
     print("Done.")
+
+
+def make_mascot(src, dest=None, model="birefnet-general"):
+    """Cut the mascot out of its background (rembg) and save a trimmed transparent PNG."""
+    import cv2
+    import numpy as np
+    from PIL import Image
+    from rembg import new_session, remove
+    from .config import ASSETS
+    dest = dest or ASSETS / "mascot.png"
+    img = Image.open(src).convert("RGBA")
+    a0 = np.array(img)[:, :, 3]
+    if a0.min() < 250:          # already transparent: keep as is
+        rgba = np.array(img)
+    else:
+        mask = np.array(remove(img.convert("RGB"), session=new_session(model), only_mask=True))
+        rgba = np.dstack([np.array(img)[:, :, :3], mask])
+    ys, xs = np.nonzero(rgba[:, :, 3] > 8)
+    rgba = rgba[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+    Image.fromarray(rgba).save(dest)
+    print(f"mascot saved: {dest}  ({rgba.shape[1]}x{rgba.shape[0]})")
+    return dest

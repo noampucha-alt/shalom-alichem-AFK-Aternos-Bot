@@ -17,16 +17,23 @@ class Signature:
         self.f0 = max(0, n_frames - int(round(dur * OUT_FPS)))
         mp = mascot or (ASSETS / "mascot.png")
         self.mascot = None
+        self.bust = False
         try:
             m = read_rgba(mp)
-            mw = int(W * width)
-            m = cv2.resize(m, (mw, int(m.shape[0] * mw / m.shape[1])), interpolation=cv2.INTER_AREA)
+            # a figure cut off at the image bottom (bust / half body) is anchored to the frame bottom,
+            # so the cut is hidden by the frame edge instead of floating in the air
+            self.bust = (m[-3:, :, 3] > 128).mean() > 0.08
+            aspect = m.shape[0] / m.shape[1]
+            mw = int(min(W * width * (1.15 if self.bust else 1.0), H * (0.30 if self.bust else 0.24) / aspect))
+            m = cv2.resize(m, (mw, int(round(mw * aspect))), interpolation=cv2.INTER_AREA)
             self.mascot = np.dstack([m[:, :, 2::-1], m[:, :, 3]])  # -> RGBA
         except Exception:  # noqa: BLE001
             print(f"  ! mascot not found ({mp}) - signature will be text only. Put your mascot at assets/mascot.png")
         self.tx, _ = T.render_block(text, font, int(W * 0.062), 500, italic=True, fill=(255, 255, 255),
                                     shadow=dict(offset=(0, 3), blur=5, alpha=0.75))
         self.mr, self.mb = int(W * margin_right), int(H * margin_bottom)
+        if self.bust:
+            self.mr, self.mb = int(W * 0.02), 0
 
     def avoid(self, boxes):
         """Move the signature up so it doesn't cover caption boxes (canvas coords x0,y0,x1,y1)."""
@@ -45,6 +52,19 @@ class Signature:
                     self.mb = int(self.H - below)
                 return
             self.mb = int(self.H - new_bottom)
+        self._fade_bottom()
+
+    def _fade_bottom(self):
+        """A bust lifted off the frame bottom gets a soft fade instead of a hard cut line."""
+        if self.bust and self.mb > 0 and self.mascot is not None and not getattr(self, "_faded", False):
+            h = self.mascot.shape[0]
+            k = int(h * 0.22)
+            ramp = np.ones(h, np.float32)
+            ramp[h - k:] = np.linspace(1, 0, k) ** 1.6
+            m = self.mascot.astype(np.float32)
+            m[:, :, 3] *= ramp[:, None]
+            self.mascot = m.astype(np.uint8)
+            self._faded = True
 
     def draw(self, img, fi):
         if fi < self.f0:
@@ -65,8 +85,8 @@ class Signature:
             mh, mw = self.mascot.shape[:2]
             p = ease_out_back(t / 0.55, 1.4)
             x_right = W + mw * 1.05 + (mx_final - W - mw * 1.05) * p
-            bob = math.sin(max(0, t - 0.55) * 4.2) * H * 0.003 if t > 0.55 else 0
-            rot = 14 * (1 - ease_out_cubic(t / 0.6))
+            bob = math.sin(max(0, t - 0.55) * 4.2) * H * 0.003 if t > 0.55 and not self.bust else 0
+            rot = 0.0 if self.bust else 14 * (1 - ease_out_cubic(t / 0.6))
             spr = self.mascot
             if rot > 0.2:
                 pad = int(mh * 0.15)
@@ -79,6 +99,9 @@ class Signature:
             T.composite_rgba(img, spr, x_right - mw - off, bottom - mh - off + bob)
             text_right = mx_final - mw - W * 0.015
             text_cy = bottom - mh * 0.30
+            if self.bust:  # next to the chest, above TikTok's bottom caption area
+                text_right = mx_final - mw - W * 0.012
+                text_cy = min(bottom - mh * 0.55, H * 0.80)
         else:
             text_right = mx_final
             text_cy = bottom - self.tx.shape[0] / 2
