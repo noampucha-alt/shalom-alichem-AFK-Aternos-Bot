@@ -1,0 +1,13 @@
+opencv-python-headless>=4.10
+mediapipe>=0.10.20
+rembg[cpu]>=2.0.60
+onnxruntime>=1.18
+rapidocr-onnxruntime>=1.2
+moviepy
+pillow>=10.1
+python-bidi
+librosa>=0.10
+soundfile
+scipy
+numpy
+requests

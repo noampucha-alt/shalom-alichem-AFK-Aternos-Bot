@@ -1,0 +1,6 @@
+out/
+media/
+assets/models/
+assets/fonts/*.ttf
+__pycache__/
+*.part
