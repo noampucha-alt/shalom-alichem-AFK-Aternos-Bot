@@ -184,6 +184,10 @@ def render(o):
     hits, flashes = sorted(set(round(h, 3) for h in hits)), sorted(set(round(f, 3) for f in flashes if f > 0.05))
     # focus point for crop / zoom: median face position (stable, no wobble)
     focus = (0.5, 0.45)
+    if getattr(o, "focus", None):
+        ux, uy = (float(v) for v in o.focus.split(","))
+        for s in segs:
+            s["focus"] = (ux, uy)  # face tracking below overrides this where a head is pasted
     for s in segs:
         if s["head"]:
             pts = [(t["cx"], t["cy"]) for t in s["head"]["track"] if t]
@@ -205,7 +209,9 @@ def render(o):
             if s.get("zoom_focus") and s["zoom_focus"][1] < 0.42:
                 pop_pos = "lower"
     for k, (t0, t1, txt) in enumerate(plist):
-        end_clip = n / OUT_FPS - (o.sign_dur if not o.no_sign else 0)
+        # the outro sits in the bottom-right corner, so top/center pops (the punchline) may run over it;
+        # only pops at the bottom would collide with it
+        end_clip = n / OUT_FPS - (o.sign_dur if not o.no_sign and pop_pos in ("bottom", "lower") else 0.05)
         nxt = plist[k + 1][0] - 0.05 if k + 1 < len(plist) else end_clip
         t1 = min(t1, nxt) if t1 is not None else min(nxt, t0 + 2.5 if k + 1 == len(plist) else nxt)
         pops.append(E.PopText(txt, t0, max(t1, t0 + 0.4), pos=pop_pos, family=o.pop_font, highlight=_hex_rgb(o.pop_box)))

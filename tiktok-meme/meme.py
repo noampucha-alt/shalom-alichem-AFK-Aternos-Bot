@@ -30,6 +30,7 @@ def common(p, default_style):
     g.add_argument("--preview", action="store_true", help="render only sample frames for approval (no video)")
     g.add_argument("--fit", default="auto", choices=["auto", "crop", "blur", "black", "white"],
                    help="how to fit the source into 9:16 (auto: crop if close to 9:16 else blurred background)")
+    g.add_argument("--focus", help="crop focus point X,Y (0-1) for --fit crop when there is no face, e.g. 0.4,0.5")
     g.add_argument("--start", type=float, help="trim: start time (s) in the source")
     g.add_argument("--dur", type=float, help="trim: duration (s)")
     g.add_argument("--image-dur", type=float, default=3.0, help="seconds per still image input")

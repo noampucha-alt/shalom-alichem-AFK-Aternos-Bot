@@ -72,7 +72,7 @@ def wrap(text, f, max_width):
     """Greedy word wrap; explicit newlines / '|' are respected."""
     out = []
     for para in re.split(r"\n|\s*\|\s*", text.strip()):
-        words = para.split()
+        words = [w for w in re.split(r"[ \t]+", para) if w]  # no-break space (\u00a0) keeps words together
         if not words:
             continue
         cur = words[0]
