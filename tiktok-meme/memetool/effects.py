@@ -14,6 +14,9 @@ STYLES = {
     "dramatic": dict(grade="bw", grain=0.045, vignette=0.38, push=0.08, punch=0.12, shake=16, flash=0.85, rgb=0, auto_hits=2.6),
     "hype":     dict(grade="pop", grain=0.02, vignette=0.2, push=0.06, punch=0.12, shake=22, flash=0.75, rgb=6, auto_hits=1.3),
     "film":     dict(grade="film", grain=0.07, vignette=0.32, push=0.07, punch=0.0, shake=0, flash=0.6, rgb=0, auto_hits=0),
+    # TikTok edit: fast cuts, punch + small shake + zoom-blur on every cut, slow drift inside each shot, snap text
+    "edit":     dict(grade="bw", grain=0.05, vignette=0.32, push=0.0, shot_push=0.07, punch=0.07, shake=7, flash=0.0,
+                     rgb=0, auto_hits=1, whip=0.16, pop_anim="snap"),
     # the page's own look: one static caption, slow push, no flashes/shake - the joke carries it
     "page":     dict(grade="none", grain=0.015, vignette=0.12, push=0.05, punch=0.0, shake=0, flash=0.0, rgb=0, auto_hits=0),
     "clean":    dict(grade="none", grain=0.0, vignette=0.0, push=0.0, punch=0.0, shake=0, flash=0.0, rgb=0, auto_hits=0),
@@ -171,11 +174,13 @@ def _noise1d(t, seed):
     return (math.sin(t * 37.1 + r[0]) * 0.5 + math.sin(t * 61.7 + r[1]) * 0.3 + math.sin(t * 97.3 + r[2]) * 0.2)
 
 
-def camera(fi, n, st, hits, focus=(0.5, 0.45)):
-    """Zoom / offset / rotation for frame fi given hit times (seconds)."""
+def camera(fi, n, st, hits, focus=(0.5, 0.45), shot=None):
+    """Zoom / offset / rotation for frame fi given hit times (seconds). shot=(frame in shot, shot length)."""
     t = fi / OUT_FPS
     dur = max(n / OUT_FPS, 1e-3)
     zoom = 1 + st["push"] * ease_in_out(t / dur)
+    if st.get("shot_push") and shot:
+        zoom += st["shot_push"] * (shot[0] / max(shot[1] - 1, 1))  # constant drift inside every shot
     dx = dy = rot = 0.0
     for k, h in enumerate(hits):
         dt = t - h
@@ -210,6 +215,20 @@ def apply_camera(img, zoom, dx, dy, rot, focus):
     return cv2.warpAffine(img, M, (W, H), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
 
 
+def zoom_blur(img, amount):
+    """Radial zoom blur (whip transition). amount ~0.1-0.2 at the cut."""
+    if amount <= 0.01:
+        return img
+    H, W = img.shape[:2]
+    acc = img.astype(np.float32)
+    k = 5
+    for i in range(1, k):
+        s = 1 + amount * i / k
+        M = cv2.getRotationMatrix2D((W / 2, H / 2), 0, s)
+        acc += cv2.warpAffine(img, M, (W, H), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
+    return (acc / k).astype(np.uint8)
+
+
 def flash_alpha(fi, flashes, strength):
     if strength <= 0:
         return 0.0
@@ -238,10 +257,14 @@ class PopText:
     """Hebrew text that bounces in (scale overshoot + tiny rotation settle) and pops out."""
 
     def __init__(self, text, t0, t1, pos="top", family="rubik", weight=900, size=92,
-                 fill=(255, 255, 255), stroke=(0, 0, 0), stroke_w=7, highlight=None):
-        self.t0, self.t1, self.pos = t0, t1, pos
+                 fill=(255, 255, 255), stroke=(0, 0, 0), stroke_w=7, highlight=None, anim="bounce"):
+        self.t0, self.t1, self.pos, self.anim = t0, t1, pos, anim
+        if anim == "snap":  # edit-style title: no outline, soft shadow, hard cut in
+            stroke, stroke_w = None, 0
         rgba, _ = T.render_block(text, family, size, weight, fill=fill, stroke=stroke, stroke_width=stroke_w,
-                                 max_width=OUT_W * 0.84, shadow=dict(offset=(0, 6), blur=8, alpha=0.55))
+                                 max_width=OUT_W * 0.84,
+                                 shadow=dict(offset=(0, 4), blur=14, alpha=0.85) if anim == "snap"
+                                 else dict(offset=(0, 6), blur=8, alpha=0.55))
         if highlight:  # colored rounded box behind the text (TikTok caption style)
             h, w = rgba.shape[:2]
             box = np.zeros((h, w, 4), np.uint8)
@@ -255,6 +278,12 @@ class PopText:
         if t < self.t0 or t > self.t1:
             return img
         dt = t - self.t0
+        if self.anim == "snap":  # 1.22x -> 1.0 in 4 frames, no rotation, hard cut out
+            s = 1 + 0.22 * (1 - ease_out_cubic(dt / 0.13))
+            spr = T.scale_rgba(self.rgba, s)
+            H, W = img.shape[:2]
+            cy = {"top": H * 0.2, "center": H * 0.5, "lower": H * 0.62, "bottom": H * 0.72}.get(self.pos, H * 0.2)
+            return T.composite_rgba(img, spr, (W - spr.shape[1]) / 2, cy - spr.shape[0] / 2)
         s = bounce_scale(dt / 0.55)
         if self.t1 - t < 0.12:                       # quick pop-out
             s *= max(0.0, (self.t1 - t) / 0.12) ** 0.7

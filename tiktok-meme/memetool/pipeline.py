@@ -7,6 +7,7 @@
   export:             H.264 yuv420p 30fps + mixed audio (original + music) -> automatic QA
 """
 import json
+import re
 import time
 from pathlib import Path
 
@@ -61,7 +62,13 @@ def parse_pops(pops):
 # --------------------------------------------------------------------------- main
 def render(o):
     t_start = time.time()
-    inputs = [str(p) for p in o.inputs]
+    # an input may carry its own trim / speed: clip.mp4@12.5+0.8 (start 12.5s, 0.8s long), ...*0.5 = half speed
+    specs = []
+    for p in o.inputs:
+        m = re.match(r"^(.*?)(?:@([\d.]+)\+([\d.]+))?(?:\*([\d.]+))?$", str(p))
+        specs.append((m.group(1), float(m.group(2)) if m.group(2) else None,
+                      float(m.group(3)) if m.group(3) else None, float(m.group(4)) if m.group(4) else 1.0))
+    inputs = [sp[0] for sp in specs]
     stem = Path(inputs[0]).stem
     out_path = Path(o.output) if o.output else OUT / f"{stem}_{o.cmd}.mp4"
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -85,17 +92,23 @@ def render(o):
 
     # ---------------------------------------------------------------- load sources
     segs = []
-    for k, p in enumerate(inputs):
+    for k, (p, s_start, s_dur, speed) in enumerate(specs):
         info = V.probe(p, o.image_dur)
-        dur = o.dur if not info.is_image else None
-        fr = V.read_all(p, start=o.start if not info.is_image else None, dur=dur,
-                        image_duration=o.image_dur, max_side=o.max_side)
+        start = s_start if s_start is not None else o.start
+        dur = (s_dur * speed if s_dur else o.dur) if not info.is_image else None
+        fr = V.read_all(p, start=start if not info.is_image else None, dur=dur,
+                        image_duration=s_dur or o.image_dur, max_side=o.max_side)
+        if speed != 1.0 and len(fr) > 1:  # retime (slow-mo blends neighbouring frames, no stutter)
+            m_out = max(1, int(round(len(fr) / speed)))
+            src = np.linspace(0, len(fr) - 1, m_out)
+            fr = [fr[int(x)] if x == int(x) or int(x) + 1 >= len(fr) else
+                  cv2.addWeighted(fr[int(x)], 1 - (x - int(x)), fr[int(x) + 1], x - int(x), 0) for x in src]
         if beats and len(inputs) > 1 and beats["beats"]:  # cut every clip on the beat grid
             period = 60 / beats["tempo"]
             nb = max(2, int(len(fr) / OUT_FPS / period))
             fr = fr[:max(1, int(round(nb * period * OUT_FPS)))] if not info.is_image else \
                 [fr[0]] * int(round(max(2, round(o.image_dur / period)) * period * OUT_FPS))
-        segs.append({"path": p, "info": info, "frames": fr})
+        segs.append({"path": p, "info": info, "frames": fr, "start": start, "speed": speed})
         log(f"• loaded {Path(p).name}: {fr[0].shape[1]}x{fr[0].shape[0]}, {len(fr)} frames ({len(fr) / OUT_FPS:.2f}s)")
 
     # ---------------------------------------------------------------- analysis per segment
@@ -214,7 +227,8 @@ def render(o):
         end_clip = n / OUT_FPS - (o.sign_dur if not o.no_sign and pop_pos in ("bottom", "lower") else 0.05)
         nxt = plist[k + 1][0] - 0.05 if k + 1 < len(plist) else end_clip
         t1 = min(t1, nxt) if t1 is not None else min(nxt, t0 + 2.5 if k + 1 == len(plist) else nxt)
-        pops.append(E.PopText(txt, t0, max(t1, t0 + 0.4), pos=pop_pos, family=o.pop_font, highlight=_hex_rgb(o.pop_box)))
+        pops.append(E.PopText(txt, t0, max(t1, t0 + 0.4), pos=pop_pos, family=o.pop_font, highlight=_hex_rgb(o.pop_box),
+                              anim=o.pop_anim or st.get("pop_anim", "bounce"), size=int(92 * (o.pop_size or 1.0))))
 
     if getattr(o, "caption", None):
         cap = E.NativeCaption(o.caption.replace("|", "\n"), style=o.caption_style, y=o.caption_y)
@@ -291,8 +305,14 @@ def render(o):
                 cur = HD.restore_text(cur, orig, m)
             # ---- canvas
             canvas = E.conform(cur, o.fit, focus=s.get("focus") if o.fit in ("crop", "auto") else None)
-            zoom, dx, dy, rot, foc = E.camera(gi, n, st, hits, s.get("zoom_focus", focus))
+            zoom, dx, dy, rot, foc = E.camera(gi, n, st, hits, s.get("zoom_focus", focus),
+                                              shot=(gi - seg_start[k], len(s["frames"])))
             canvas = E.apply_camera(canvas, zoom, dx, dy, rot, foc)
+            if st.get("whip"):  # zoom-blur across the cut: 2 frames before, 3 after
+                near = [gi - c * OUT_FPS for c in cuts_t + scene_t if -2 <= gi - c * OUT_FPS < 3]
+                if near:
+                    d = min(near, key=abs)
+                    canvas = E.zoom_blur(canvas, st["whip"] * (1 - abs(d + 0.5) / 3.5))
             if st["rgb"]:
                 env = max([np.exp(-(gi / OUT_FPS - h) / 0.12) for h in hits if 0 <= gi / OUT_FPS - h < 0.6] or [0])
                 canvas = E.rgb_split(canvas, st["rgb"] * env)
@@ -336,8 +356,8 @@ def render(o):
     for s in segs:
         ns = int(round(len(s["frames"]) / OUT_FPS * sr))
         info = s["info"]
-        parts.append(V.read_audio(None if info.is_image or o.mute else s["path"], ns,
-                                  start=o.start, dur=len(s["frames"]) / OUT_FPS, sr=sr))
+        parts.append(V.read_audio(None if info.is_image or o.mute or s["speed"] != 1.0 else s["path"], ns,
+                                  start=s["start"], dur=len(s["frames"]) / OUT_FPS, sr=sr))
     audio = np.concatenate(parts)[:total] if parts else np.zeros((total, 2), np.float32)
     if len(audio) < total:
         audio = np.vstack([audio, np.zeros((total - len(audio), 2), np.float32)])

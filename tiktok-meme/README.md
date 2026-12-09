@@ -56,16 +56,23 @@ python meme.py head clip.mp4 --face kant.jpg --scale 1.3 --lift 0.05 --outline 0
 python meme.py edit clip.mp4 --style dramatic --music song.mp3
 python meme.py edit portrait.jpg clip1.mp4 clip2.mp4 --style hype --music beat.mp3   # חיתוכים על הביט
 python meme.py edit clip.mp4 --pop "0.4:כשמישהו אומר לי" --pop "2-4:שהחיים חסרי משמעות" --pop-box ff2d55
+# אדיט אמיתי: הרבה שוטים קצרים. לכל קובץ אפשר לתת נקודת התחלה, אורך ומהירות: קובץ@התחלה+אורך*מהירות
+python meme.py edit "a.webm@12.5+0.8" "b.webm@3+1.2*0.5" c.jpg --style edit --pop "0.1-0.8:1961." --pop-pos center
+# מם בסגנון העמוד: כיתוב אחד בסגנון טיקטוק לכל אורך הסרטון
+python meme.py edit sisyphus.jpg --style page --caption "המעמד הביניים אחרי ש..." --caption-style box
 ```
 | סגנון | מה יש בו |
 |---|---|
 | `dramatic` | שחור-לבן קונטרסטי, גרעיניות פילם, וינייט, דחיפת זום איטית, זום-פאנץ' + רעידה על הדאון-ביטים |
 | `hype` | צבעים חזקים, פאנץ'/רעידה על כל ביט, פלאשים על דאון-ביטים, פיצול RGB |
 | `film` | גרייד פילם חם/טורקיז, גרעיניות, פלאשים רק במעברים |
+| `edit` | אדיט: שחור-לבן, פאנץ' + רעידה קטנה + zoom-blur על כל חיתוך, זום איטי בתוך כל שוט, טקסט שנכנס בחיתוך (snap) |
+| `page` | כיתוב אחד סטטי בסגנון טיקטוק (`--caption`, `--caption-style box/dark/outline`, `--caption-y`), זום איטי |
 | `clean` | בלי אפקטים (ברירת המחדל של translate/head) |
 
 - `--music`: זיהוי ביט (librosa), תחילת השיר על דאון-ביט (`--music-offset auto`), מיקס מתחת לקול המקורי (`--music-vol 0.35`) או `--music-mode replace`.
 - `--hits 1.2,3.4` להוספת פאנץ'-זום ידני; `--flash 2.0` לפלאש לבן; `--grade bw|film|pop|none`; `--no-grain`.
+- `--pop-anim bounce|snap`, `--pop-size 1.3`; `--focus 0.4,0.5` לנקודת החיתוך כשאין פנים.
 - `--fit auto|crop|blur|black|white`: התאמה ל-9:16. ‏auto חותך כשהמקור קרוב ל-9:16, ואחרת שם רקע מטושטש.
 
 **הכול בפקודה אחת:**

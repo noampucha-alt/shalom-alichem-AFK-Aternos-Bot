@@ -70,7 +70,7 @@ def common(p, default_style):
     g.add_argument("--shadow", type=float, default=0.45, help="drop shadow opacity under the head")
 
     g = p.add_argument_group("edit (TikTok effects)")
-    g.add_argument("--style", default=default_style, choices=["page", "dramatic", "hype", "film", "clean"])
+    g.add_argument("--style", default=default_style, choices=["edit", "page", "dramatic", "hype", "film", "clean"])
     g.add_argument("--grade", choices=["bw", "film", "pop", "none"], help="override the style's color grade")
     g.add_argument("--no-grain", action="store_true")
     g.add_argument("--music", help="audio file; zooms/shakes/flashes/cuts sync to its beats")
@@ -88,6 +88,8 @@ def common(p, default_style):
     g.add_argument("--pop-pos", default="auto", choices=["auto", "top", "center", "lower", "bottom"],
                    help="auto = top, or lower when the face/head is high in the frame")
     g.add_argument("--pop-font", default="rubik", choices=["heebo", "rubik", "frank"])
+    g.add_argument("--pop-anim", choices=["bounce", "snap"], help="text entrance (default from style)")
+    g.add_argument("--pop-size", type=float, help="text size multiplier")
     g.add_argument("--pop-box", help="colored box behind pop text, hex e.g. ff2d55")
 
 
